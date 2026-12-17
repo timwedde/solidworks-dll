@@ -1,11 +1,11 @@
 # What is known about the format
 
-Everything here was worked out from files (see the clean-room rules in the README). "Seen" means
-seen in the sample set: 110 files of one design, saved in 2016.
+Everything here was worked out from files (see the clean-room rules in the README). The original sample set consisted of 110 compound files from 2016. A second design supplied
+version 4 archives.
 
 ## Container
 
-A part or assembly is a compound file ([MS-CFB]): storages and streams. The streams seen:
+The original files use compound storage ([MS-CFB]). The streams seen:
 
 | Stream | What |
 |---|---|
@@ -14,13 +14,23 @@ A part or assembly is a compound file ([MS-CFB]): storages and streams. The stre
 | `Contents/Config-0-GhostPartition`, `Config-0-LWDATA`, `Config-0-ResolvedFeatures` | Not read |
 | `Contents/Config-0`, `Contents/CMgr`, `Contents/Definition`, `Header2` | The document as an archive of objects; not read |
 | `Contents/Config-0-MatesList` | Assemblies only; not read |
-| `swXmlContents/COMPINSTANCETREE__ZLB` | Assemblies only: XML with every model, its references, their transforms relative to the parent, suppressed and hidden flags; not read (the display list has the places) |
+| `swXmlContents/COMPINSTANCETREE__ZLB` | Assemblies only: XML with every model, its references, their transforms relative to the parent, suppressed and hidden flags; used to filter visibility by parent and instance name |
 | `swXmlContents/Features__ZLB`, `KeyWords__ZLB`, `Tables__ZLB` | XML; not read |
 | `PreviewPNG`, `Preview` | A picture of the model as it was saved |
 | `SummaryInformation`, `DocumentSummaryInformation`, `Config-0-Properties`, `ISolidWorksInformation` | Property sets; not read |
 | `_DL_VERSION_6000/DLUpdateStamp`, `_MO_VERSION_6000/...` | Version stamps and history |
 
-Files in the newer container (no compound file header) have not been seen.
+### Version 4 archives
+
+Bytes 4 through 7 are `00 00 00 04`. After the eight-byte prefix the layout resembles ZIP,
+with offsets relative to the end of the prefix. Record signatures vary. The end record
+identifies the central directory by offset, size and entry count. Padding can contain
+convincing copies of stream names, so only entries in that directory count.
+
+Swap the two nibbles of each filename byte to recover the stream path. The local header
+and directory entry identify the same raw DEFLATE payload. Check its inflated size and
+CRC-32. The paths have no `__ZLB` suffix. A valid archive may omit `Contents/DisplayLists`,
+even when a parent assembly stores the geometry.
 
 ## Compressed streams (`...__ZLB`)
 
@@ -123,12 +133,13 @@ text        name of the document
 text        path of its file on the computer that saved the assembly
 60 bytes
 text, text, text (the name again)
-12 bytes
+12 bytes    (extended layout instead has text, 50 bytes, text, 8 bytes)
 pointer     to uoTempPartTessData_c: the tessellation of the part (0 for a placed assembly)
 ```
 
 `uoTempPartTessData_c` is `u16 number of bodies` and the bodies. A part placed more than once
-is written once; the other components point at it by its number.
+is written once; the other components point at it by its number. A part with zero bodies
+still consumes an object number, including for folder markers and suppressed references.
 
 ### How the reader walks it
 

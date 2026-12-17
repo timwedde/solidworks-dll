@@ -8,7 +8,7 @@
 //!
 //! For an assembly, parts saved without their tessellation are looked for next to the file.
 
-use sldw_core::{zlb, Document};
+use sldw_core::{Document, ZLB};
 use sldw_read::model::{Kind, Scene};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -59,7 +59,7 @@ fn info(file: &Path) -> Result<(), String> {
     println!("{} ({} bytes)", file.display(), data.len());
     println!("streams:");
     for (path, size) in document.streams() {
-        let inflated = document.raw(path).ok().filter(|raw| zlb::is_compressed(raw)).map(|raw| zlb::inflate(&raw).map(|c| c.len()));
+        let inflated = (document.is_modern() || path.ends_with(ZLB)).then(|| document.content(path).map(|c| c.len()));
         match inflated {
             Some(Ok(length)) => println!("  {path:<48} {size:>10}  inflates to {length}"),
             Some(Err(error)) => println!("  {path:<48} {size:>10}  {error}"),
@@ -145,7 +145,7 @@ fn unpack(file: &Path, folder: &Path) -> Result<(), String> {
     for (path, _) in document.streams() {
         // stream names are data: keep them inside the folder
         let name: String = path.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' ') { c } else { '_' }).collect();
-        let content = document.content(path).or_else(|_| document.raw(path)).map_err(|e| format!("{path}: {e}"))?;
+        let content = document.content(path).map_err(|e| format!("{path}: {e}"))?;
         std::fs::create_dir_all(folder).and_then(|()| std::fs::write(folder.join(&name), content)).map_err(|e| format!("{}: {e}", folder.join(&name).display()))?;
     }
     Ok(())

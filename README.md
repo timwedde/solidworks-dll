@@ -4,14 +4,14 @@ Native library that reads SolidWorks parts (`.sldprt`) and assemblies (`.sldasm`
 SolidWorks, for use by [open-bim-suite](https://github.com/OpenAEC-Foundation/open-bim-suite) and
 other tools.
 
-**Status:** pre-alpha. Parts and assemblies saved as compound files open as coloured
-triangle meshes, read from the display list SolidWorks saves with the model. All 110 files of
-the sample set open (87 parts, 23 assemblies).
+**Status:** pre-alpha. The reader builds coloured triangle meshes from the display list saved
+with a part or assembly. A complete assembly can include geometry for parts whose own files
+contain no display list.
 
 ## Scope
 
-- Input: `.sldprt` and `.sldasm` files that are compound files (the "OLE2" container), as
-  SolidWorks wrote them up to at least 2016.
+- Input: `.sldprt` and `.sldasm` files in OLE2 compound files or version 4 archives with
+  DEFLATE-compressed streams.
 - Output: triangle meshes, each with a name, a colour, its place in the assembly and
   properties (component path, part, file, configuration), exposed through Rust and a command
   line tool.
@@ -31,14 +31,15 @@ the sample set open (87 parts, 23 assemblies).
 
 ### What is not read
 
-- Files in the newer SolidWorks container (no compound file header): they are refused with a
-  message that says so. No sample of them has been seen yet.
+- Files without a saved `Contents/DisplayLists` stream cannot be drawn independently.
+  The reader returns `Error::MissingStream` for these files.
 - The exact geometry (the Parasolid bodies in `Contents/Config-*-Partition`), so no curved
   surfaces finer than SolidWorks tessellated them, no edges, no measurements on exact faces.
 - Other configurations and display states than the one the file was saved in.
 - Textures and the other properties of an appearance (shininess, transparency): only its
   colour.
-- Hidden and suppressed components are not told apart: what the display list holds is drawn.
+- Hidden and suppressed references are skipped when the component tree identifies them.
+  Without readable visibility metadata the reader uses the display list alone.
 - A part an assembly holds no tessellation of is drawn from its own file as that file was
   saved, which may be another configuration than the assembly places.
 - The feature tree, sketches, dimensions, mates, custom properties, drawings (`.slddrw`).
@@ -47,7 +48,7 @@ the sample set open (87 parts, 23 assemblies).
 
 | Crate | Role |
 |---|---|
-| `sldw-core` | Container layer: the compound file, its streams, the compressed (`__ZLB`) streams |
+| `sldw-core` | Container layer for OLE2 and version 4 streams |
 | `sldw-read` | The display list to meshes: `read`, `read_assembly`, the `model` |
 | `sldw-cli` | `sldw` command: `info` (what a file holds), `obj` (its meshes as OBJ), `unpack` (its streams) |
 
