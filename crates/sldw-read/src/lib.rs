@@ -13,13 +13,14 @@
 
 pub mod displaylist;
 pub mod model;
+mod visibility;
 
 use displaylist::{Body, DisplayList};
 use model::{Kind, Mesh, Scene};
 pub use sldw_core::Error;
 use std::collections::HashMap;
 
-/// The stream of the display list (stored compressed, as `...__ZLB`).
+/// The display list stream, without any compression suffix.
 pub const DISPLAY_LISTS: &str = "Contents/DisplayLists";
 
 /// Reads a part or an assembly from the bytes of its file. Parts of an assembly whose
@@ -86,7 +87,16 @@ pub fn read_assembly(data: &[u8], fetch: &mut dyn FnMut(&str) -> Option<Vec<u8>>
 /// The display list of a file, from its bytes.
 pub fn display_list(data: &[u8]) -> Result<DisplayList, Error> {
     let document = sldw_core::Document::open(data)?;
-    Ok(displaylist::parse(&document.content(DISPLAY_LISTS)?))
+    let mut list = displaylist::parse(&document.content(DISPLAY_LISTS)?);
+    if list.components.iter().any(|c| !c.assembly) {
+        if let Ok(tree) = document.content("swXmlContents/COMPINSTANCETREE") {
+            visibility::filter(&mut list.components, &tree);
+            if !list.components.iter().any(|c| !c.assembly) {
+                return Err(Error::NoGeometry("no visible parts in the assembly"));
+            }
+        }
+    }
+    Ok(list)
 }
 
 /// The triangles of one colour of some bodies.
