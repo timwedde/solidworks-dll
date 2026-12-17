@@ -18,6 +18,7 @@ enum Pointer {
 struct Stream {
     bytes: Vec<u8>,
     count: u32,
+    modern: bool,
     classes: HashMap<&'static str, u32>,
 }
 
@@ -29,7 +30,7 @@ impl Stream {
     /// A stream whose appearance class gets number `first`: lights and line fonts, which the
     /// reader does not count, come before it. Starts with the appearance of the document.
     fn new(first: u32) -> Stream {
-        let mut stream = Stream { bytes: Vec::new(), count: first, classes: HashMap::new() };
+        let mut stream = Stream { bytes: Vec::new(), count: first, modern: false, classes: HashMap::new() };
         stream.bytes.extend_from_slice(&[1, 0, 0, 0, 1, 0, 0, 0]);
         stream.bytes.extend_from_slice(b"\xff\xff\x01\x00\x12\x00moDirectionLight_c");
         stream.doubles(&[0.1, 0.3, 0.3]);
@@ -182,7 +183,14 @@ impl Stream {
         self.text("");
         self.text("");
         self.text(name);
-        self.u32s(&[0, 0, 0]);
+        if self.modern {
+            self.text("Default");
+            self.bytes.extend_from_slice(&[0; 50]);
+            self.text("");
+            self.u32s(&[0, 0]);
+        } else {
+            self.u32s(&[0, 0, 0]);
+        }
         match part {
             Pointer::New(_) => {}
             other => {
@@ -297,6 +305,26 @@ fn assembly() -> Stream {
     s.component(false, "Arm-1@Robot/Plate-2@Arm", Some(quarter), [10.0, 0.0, 5.0], "Plate", "C:\\cad\\Plate.SLDPRT", Pointer::Object(plate));
     s.component(false, "Bolt-1@Robot", None, [0.0, 2.0, 0.0], "Bolt", "C:\\cad\\parts\\Bolt.SLDPRT", Pointer::None);
     s
+}
+
+#[test]
+fn modern_repeated_part_after_an_empty_part() {
+    let mut s = assembly();
+    s.modern = true;
+    s.component(false, "Hidden-1@Robot", None, [0.0; 3], "Hidden", "Hidden.SLDPRT", Pointer::New(GREY));
+    s.part(0);
+    s.component(false, "Pin-1@Robot", None, [0.0; 3], "Pin", "Pin.SLDPRT", Pointer::New(GREY));
+    let pin = s.part(1);
+    s.body(1);
+    s.face(&[&square(0.0)], [0.0, 0.0, 1.0], Pointer::None);
+    s.body_end(Pointer::None);
+    s.component(false, "Pin-2@Robot", None, [1.0, 0.0, 0.0], "Pin", "Pin.SLDPRT", Pointer::Object(pin));
+
+    let list = displaylist::parse(&s.bytes);
+    let [empty, first, second] = &list.components[4..] else { panic!("expected three modern records") };
+    assert_eq!(empty.part, None);
+    assert_eq!(first.part, Some(1));
+    assert_eq!(second.part, first.part);
 }
 
 #[test]

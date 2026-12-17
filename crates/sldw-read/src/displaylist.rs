@@ -429,7 +429,7 @@ impl<'a> Walk<'a> {
             transform = Transform::default();
         }
         // a flag and ten numbers (the bounds), two bytes, the configuration, twelve bytes, the
-        // name and the file, sixty bytes, three texts, twelve bytes, the pointer
+        // name and the file, sixty bytes, three texts, then a version-dependent tail
         let rest = (|| {
             let (configuration, q) = text_at(d, p + 83)?;
             let (name, q) = text_at(d, q + 12)?;
@@ -437,7 +437,9 @@ impl<'a> Walk<'a> {
             let (_, q) = text_at(d, q + 60)?;
             let (_, q) = text_at(d, q)?;
             let (_, q) = text_at(d, q)?;
-            Some((configuration, name, file, q + 12))
+            // Newer lists add another configuration name, a fixed block and a text.
+            let pointer = if let Some((_, end)) = text_at(d, q) { text_at(d, end + 50)?.1 + 8 } else { q + 12 };
+            Some((configuration, name, file, pointer))
         })();
         // the record of the file itself comes first, in the shape of a placed part: its path is its
         // name, without an assembly it is placed in
@@ -450,6 +452,12 @@ impl<'a> Walk<'a> {
                     0 => (PartPointer::None, q + 2),
                     0x7FFF => (PartPointer::Object(u32_at(d, q + 2)?), q + 6),
                     n if n < 0x8000 => (PartPointer::Object(u32::from(n)), q + 2),
+                    // A zero-body part still takes an object number. A general scan cannot
+                    // recognize it because there is no body tag to validate the part tag.
+                    n if Some(n) == self.tag_of(Class::Part) && u16_at(d, q + 2) == Some(0) => {
+                        self.count += 1;
+                        (PartPointer::None, q + 4)
+                    }
                     _ => (PartPointer::Follows, q),
                 }
             }
