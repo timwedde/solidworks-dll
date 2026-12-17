@@ -1,6 +1,6 @@
 [package]
 name = "sldw-core"
-description = "Container layer of the SolidWorks reader: the compound file, its streams and their decompression"
+description = "Container layer of the SolidWorks reader: compound files, version 4 archives and stream decompression"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

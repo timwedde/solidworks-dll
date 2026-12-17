@@ -1,15 +1,14 @@
 //! Container layer of the SolidWorks reader.
 //!
-//! A SolidWorks part (`.sldprt`) or assembly (`.sldasm`) is a compound file: a small file
-//! system of named streams in storages ([`cfb`]). Streams whose name ends in `__ZLB` are
-//! compressed ([`zlb`]). [`Document`] opens a file and hands out its streams, inflated where
-//! needed.
+//! SolidWorks parts and assemblies store named streams in a compound file ([`cfb`])
+//! or a version 4 archive. [`Document`] opens either and inflates streams on demand.
 //!
 //! Everything works on bytes in memory: no file system, no `unsafe`.
 
 #![forbid(unsafe_code)]
 
 pub mod cfb;
+mod modern;
 pub mod testing;
 pub mod zlb;
 
@@ -18,10 +17,9 @@ use std::fmt;
 /// Why a file could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    /// The bytes are not a compound file. Files in the newer SolidWorks container (no compound
-    /// file header) end here: that container is not read yet.
+    /// The bytes are not a recognized container.
     NotACompoundFile,
-    /// The compound file is damaged or cut short.
+    /// The container is damaged or cut short.
     Damaged(&'static str),
     /// A compressed stream does not inflate.
     Compression(&'static str),
@@ -34,8 +32,8 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::NotACompoundFile => write!(f, "not a compound file (the newer SolidWorks container is not read yet)"),
-            Error::Damaged(what) => write!(f, "damaged compound file: {what}"),
+            Error::NotACompoundFile => write!(f, "unrecognized SolidWorks container"),
+            Error::Damaged(what) => write!(f, "damaged container: {what}"),
             Error::Compression(what) => write!(f, "compressed stream does not inflate: {what}"),
             Error::MissingStream(name) => write!(f, "no stream {name}"),
             Error::NoGeometry(what) => write!(f, "nothing to draw: {what}"),
@@ -50,34 +48,55 @@ pub const ZLB: &str = "__ZLB";
 
 /// An opened SolidWorks file: its streams by path (`Contents/DisplayLists__ZLB`).
 pub struct Document {
-    file: cfb::CompoundFile,
+    file: Container,
+}
+
+enum Container {
+    Compound(cfb::CompoundFile),
+    Modern(modern::Archive),
 }
 
 impl Document {
     /// Opens the bytes of a `.sldprt` or `.sldasm` file.
     pub fn open(data: &[u8]) -> Result<Document, Error> {
-        Ok(Document { file: cfb::CompoundFile::open(data)? })
+        let file = if data.get(4..8) == Some(&[0, 0, 0, 4]) { Container::Modern(modern::Archive::open(&data[8..])?) } else { Container::Compound(cfb::CompoundFile::open(data)?) };
+        Ok(Document { file })
+    }
+
+    /// Whether this document uses a version 4 archive.
+    pub fn is_modern(&self) -> bool {
+        matches!(self.file, Container::Modern(_))
     }
 
     /// The streams of the file: path (storages separated by `/`) and size in bytes as stored.
-    pub fn streams(&self) -> impl Iterator<Item = (&str, u64)> {
-        self.file.entries().iter().map(|e| (e.path.as_str(), e.size))
+    pub fn streams(&self) -> Box<dyn Iterator<Item = (&str, u64)> + '_> {
+        match &self.file {
+            Container::Compound(file) => Box::new(file.entries().iter().map(|e| (e.path.as_str(), e.size))),
+            Container::Modern(file) => Box::new(file.streams()),
+        }
     }
 
     /// The bytes of a stream as stored.
     pub fn raw(&self, path: &str) -> Result<Vec<u8>, Error> {
-        self.file.stream(path)
+        match &self.file {
+            Container::Compound(file) => file.stream(path),
+            Container::Modern(file) => file.raw(path),
+        }
     }
 
     /// The content of a stream: `path` without the `__ZLB` suffix finds the stream stored
     /// either plain or compressed, and gives its bytes inflated.
     pub fn content(&self, path: &str) -> Result<Vec<u8>, Error> {
+        let file = match &self.file {
+            Container::Modern(file) => return file.content(path),
+            Container::Compound(file) => file,
+        };
         let plain = path.strip_suffix(ZLB).unwrap_or(path);
         let compressed = format!("{plain}{ZLB}");
-        if self.file.has(&compressed) {
-            return zlb::inflate(&self.file.stream(&compressed)?);
+        if file.has(&compressed) {
+            return zlb::inflate(&file.stream(&compressed)?);
         }
-        self.file.stream(plain)
+        file.stream(plain)
     }
 }
 
