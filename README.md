@@ -29,20 +29,24 @@ contain no display list.
 - In an assembly: every placed part with its place (rotation, translation, scale), the path of
   the component through the sub-assemblies, its configuration, and the name and file of its
   part. A part placed many times is tessellated once.
+- Face boundaries and display edge segments, when saved in a recognized strip layout.
+- Document and configuration properties in the optional XML streams via
+  `sldw_read::properties::read(&bytes)`. These include named custom fields and selected
+  document metadata.
 
 ### What is not read
 
 - Files without a saved `Contents/DisplayLists` stream cannot be drawn independently.
   The reader returns `Error::MissingStream` for these files.
 - The exact geometry (the Parasolid bodies in `Contents/Config-*-Partition`), so no curved
-  surfaces finer than SolidWorks tessellated them, no edges, no measurements on exact faces.
+  surfaces finer than SolidWorks tessellated them, no exact curves, no measurements on exact faces.
 - Other configurations and display states than the one the file was saved in.
 - Textures, shininess and transparency.
 - Hidden and suppressed references are skipped when the component tree identifies them.
   Without readable visibility metadata the reader uses the display list alone.
 - A part an assembly holds no tessellation of is drawn from its own file as that file was
   saved, which may be another configuration than the assembly places.
-- The feature tree, sketches, dimensions, mates, custom properties, drawings (`.slddrw`).
+- The feature tree, sketches, dimensions, mates, drawings (`.slddrw`).
 
 ## Crates
 

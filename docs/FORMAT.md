@@ -100,8 +100,8 @@ u32 number of triangles, u32 number of strips
 array u32   the number of vertices of each triangle strip
 array 3 f32 the positions of the strip vertices
 array 3 f32 their normals
-array u32   (vertices + triangles entries; about edges)
-array u32   (one per strip)
+array u32   edge records (vertices + triangles entries)
+array u32   length of each edge record in words (one per strip)
 array u8    (vertices + triangles entries)
 u32 0, u32 0, u32 1
 10 doubles  bounds: a point, the maximum, the minimum, a radius
@@ -112,6 +112,11 @@ u32 1 when texture coordinates follow, [array f32: the texture coordinates]
 u32 count, then that many times: i32 (-1, or 1, 2, ...), pointer to an appearance
 u32, u32, u32 flag, [when flag is 1: i32 -1, u32 2], u32
 ```
+
+Each strip of n vertices has 2n−2 edge words: a 1 marker, the ID of edge (0,1), then
+for each k from 2 to n−1 the IDs of (k−2,k) and (k−1,k). Zero denotes an internal
+triangulation segment. A nonzero ID can occur on multiple segments of a curved edge
+and on both adjacent faces. The following byte flags have unknown meaning.
 
 Most faces have one pointer (numbered -1); some have two or three, numbered from 1 (one per
 display state, it seems). The reader takes the first that points at an appearance.

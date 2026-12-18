@@ -58,6 +58,9 @@ pub struct Mesh {
     pub indices: Vec<u32>,
     /// First triangle of each nonempty source face within this mesh.
     pub face_starts: Vec<usize>,
+    /// Native edge segments as vertex pairs. Adjacent faces may supply both sides.
+    /// Empty when no display edges were identified.
+    pub edges: Vec<[u32; 2]>,
     /// sRGB, 0..1.
     pub color: [f32; 3],
     /// Label of the saved appearance material, not a physical material specification.
@@ -82,6 +85,7 @@ impl Default for Mesh {
             normals: Vec::new(),
             indices: Vec::new(),
             face_starts: Vec::new(),
+            edges: Vec::new(),
             color: DEFAULT_COLOR,
             material: None,
             transform: IDENTITY,

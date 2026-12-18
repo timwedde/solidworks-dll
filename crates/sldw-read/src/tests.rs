@@ -111,9 +111,15 @@ impl Stream {
         self.array(12, 100, vertices);
         (0..vertices).flat_map(|_| normal).for_each(|v| self.bytes.extend_from_slice(&v.to_le_bytes()));
         self.array(4, 8, vertices + triangles);
-        self.u32s(&vec![7; (vertices + triangles) as usize]);
+        for strip in strips {
+            self.u32s(match strip.len() {
+                3 => &[1, 21, 22, 23],
+                4 => &[1, 31, 32, 0, 33, 34],
+                _ => panic!("unexpected test strip"),
+            });
+        }
         self.array(4, 8, strips.len() as u32);
-        self.u32s(&vec![4; strips.len()]);
+        strips.iter().for_each(|s| self.u32s(&[2 * s.len() as u32 - 2]));
         self.array(1, 8, vertices + triangles);
         self.bytes.extend(std::iter::repeat_n(1u8, (vertices + triangles) as usize));
         // what follows the arrays: numbers, the bounds, numbers, three empty arrays
@@ -243,6 +249,10 @@ fn a_part_gives_a_mesh_per_colour_of_its_body() {
     assert_eq!((black.color, black.triangle_count(), black.positions.len()), (color(BLACK), 2, 18));
     assert_eq!(blue.material.as_deref(), Some("Steel"));
     assert_eq!(blue.material, black.material);
+    assert_eq!(blue.face_starts, [0, 2]);
+    assert_eq!(blue.edges, [[0, 1], [0, 2], [1, 3], [2, 3], [4, 5], [4, 6], [5, 7], [6, 7]]);
+    assert_eq!(black.face_starts, [0]);
+    assert_eq!(black.edges, [[0, 1], [0, 2], [1, 2], [3, 4], [3, 5], [4, 5]]);
     assert_eq!(blue.transform, crate::model::IDENTITY);
     assert_eq!(blue.normals.len(), blue.positions.len());
     assert_eq!(scene.triangle_count(), 6);

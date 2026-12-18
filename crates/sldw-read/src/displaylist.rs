@@ -67,6 +67,8 @@ pub struct Face {
     pub normals: Vec<[f32; 3]>,
     /// The number of vertices of each triangle strip.
     pub strips: Vec<u32>,
+    /// Display edge segments, indexed into this face's strip vertices.
+    pub edges: Vec<[u32; 2]>,
     pub color: Option<[u8; 3]>,
 }
 
@@ -285,10 +287,32 @@ fn face_at(d: &[u8], at: usize) -> Option<(Face, usize)> {
     if normals.len() != vertices {
         normals.clear();
     }
-    for _ in 0..3 {
-        end = array_at(d, end)?.2;
+    let (size, count, after) = array_at(d, end)?;
+    let (width, lengths, flags) = array_at(d, after)?;
+    let mut edges = Vec::new();
+    if size == 4 && count == vertices + triangles && width == 4 && lengths == strips.len() {
+        let mut at = end + 16;
+        let mut base = 0;
+        for (i, &length) in strips.iter().enumerate() {
+            if u32_at(d, at)? != 1 || u32_at(d, after + 16 + 4 * i)? != 2 * length - 2 {
+                edges.clear();
+                break;
+            }
+            // One marker, the initial segment, then two segments per added vertex.
+            at += 4;
+            for k in 1..length {
+                for j in k.saturating_sub(2)..k {
+                    if u32_at(d, at)? != 0 {
+                        edges.push([base + j, base + k]);
+                    }
+                    at += 4;
+                }
+            }
+            base += length;
+        }
     }
-    Some((Face { positions, normals, strips, color: None }, end))
+    end = array_at(d, flags)?.2;
+    Some((Face { positions, normals, strips, edges, color: None }, end))
 }
 
 /// Where the faces of the stream start (at their counts) and where their arrays end.

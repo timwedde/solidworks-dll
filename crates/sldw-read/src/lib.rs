@@ -13,6 +13,7 @@
 
 pub mod displaylist;
 pub mod model;
+pub mod properties;
 mod visibility;
 
 use displaylist::{Body, DisplayList};
@@ -108,6 +109,7 @@ struct Shape {
     normals: Vec<f32>,
     indices: Vec<u32>,
     face_starts: Vec<usize>,
+    edges: Vec<[u32; 2]>,
 }
 
 impl Shape {
@@ -119,6 +121,7 @@ impl Shape {
             normals: self.normals.clone(),
             indices: self.indices.clone(),
             face_starts: self.face_starts.clone(),
+            edges: self.edges.clone(),
             color,
             ..Mesh::default()
         }
@@ -191,6 +194,7 @@ fn shapes(bodies: &[Body], material: Option<&str>) -> Vec<Shape> {
             }
             if shape.indices.len() != start {
                 shape.face_starts.push(start / 3);
+                shape.edges.extend(face.edges.iter().map(|edge| edge.map(|v| base + v)));
             }
             if !own_normals {
                 for normal in shape.normals[base as usize * 3..].chunks_exact_mut(3) {
