@@ -56,6 +56,8 @@ pub struct Mesh {
     pub normals: Vec<f32>,
     /// Triangle list, counter-clockwise seen from outside.
     pub indices: Vec<u32>,
+    /// First triangle of each nonempty source face within this mesh.
+    pub face_starts: Vec<usize>,
     /// sRGB, 0..1.
     pub color: [f32; 3],
     /// Where the part is placed in the assembly: a 4 x 4 matrix, row by row, that takes a
@@ -72,7 +74,17 @@ pub struct Mesh {
 
 impl Default for Mesh {
     fn default() -> Self {
-        Mesh { name: String::new(), positions: Vec::new(), normals: Vec::new(), indices: Vec::new(), color: DEFAULT_COLOR, transform: IDENTITY, props: Vec::new(), instance: 0 }
+        Mesh {
+            name: String::new(),
+            positions: Vec::new(),
+            normals: Vec::new(),
+            indices: Vec::new(),
+            face_starts: Vec::new(),
+            color: DEFAULT_COLOR,
+            transform: IDENTITY,
+            props: Vec::new(),
+            instance: 0,
+        }
     }
 }
 

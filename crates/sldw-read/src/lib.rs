@@ -106,12 +106,13 @@ struct Shape {
     positions: Vec<f32>,
     normals: Vec<f32>,
     indices: Vec<u32>,
+    face_starts: Vec<usize>,
 }
 
 impl Shape {
     fn mesh(&self) -> Mesh {
         let color = self.color.map_or(model::DEFAULT_COLOR, |c| c.map(|v| f32::from(v) / 255.0));
-        Mesh { positions: self.positions.clone(), normals: self.normals.clone(), indices: self.indices.clone(), color, ..Mesh::default() }
+        Mesh { positions: self.positions.clone(), normals: self.normals.clone(), indices: self.indices.clone(), face_starts: self.face_starts.clone(), color, ..Mesh::default() }
     }
 }
 
@@ -149,6 +150,7 @@ fn shapes(bodies: &[Body]) -> Vec<Shape> {
             } else {
                 shape.normals.resize(shape.positions.len(), 0.0);
             }
+            let start = shape.indices.len();
             let mut first = 0usize;
             for &length in &face.strips {
                 let length = length as usize;
@@ -177,6 +179,9 @@ fn shapes(bodies: &[Body]) -> Vec<Shape> {
                     shape.indices.extend(corners.map(|v| base + v as u32));
                 }
                 first += length;
+            }
+            if shape.indices.len() != start {
+                shape.face_starts.push(start / 3);
             }
             if !own_normals {
                 for normal in shape.normals[base as usize * 3..].chunks_exact_mut(3) {
