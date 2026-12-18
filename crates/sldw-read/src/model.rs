@@ -60,6 +60,8 @@ pub struct Mesh {
     pub face_starts: Vec<usize>,
     /// sRGB, 0..1.
     pub color: [f32; 3],
+    /// Label of the saved appearance material, not a physical material specification.
+    pub material: Option<String>,
     /// Where the part is placed in the assembly: a 4 x 4 matrix, row by row, that takes a
     /// column vector in the coordinates of the part to the coordinates of the file. The
     /// identity in a part.
@@ -81,6 +83,7 @@ impl Default for Mesh {
             indices: Vec::new(),
             face_starts: Vec::new(),
             color: DEFAULT_COLOR,
+            material: None,
             transform: IDENTITY,
             props: Vec::new(),
             instance: 0,

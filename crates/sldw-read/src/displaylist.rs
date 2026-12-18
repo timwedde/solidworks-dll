@@ -47,6 +47,8 @@ pub struct DisplayList {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Part {
+    /// Label of the saved appearance material, which may be a display default.
+    pub material: Option<String>,
     pub bodies: Vec<Body>,
 }
 
@@ -197,6 +199,7 @@ struct Walk<'a> {
     appearances: HashMap<u32, [u8; 3]>,
     part_objects: HashMap<u32, usize>,
     parts: Vec<Vec<RawBody>>,
+    materials: HashMap<usize, String>,
     components: Vec<(Component, PartPointer)>,
     /// The next appearance met is that of the last body.
     body_color_follows: bool,
@@ -311,6 +314,19 @@ fn appearance_at(d: &[u8], at: usize) -> Option<[u8; 3]> {
     (b[3] == 0 && b[4..8] == [0; 4] && b[11] == 0 && b[12..15] == [0xFF, 0xFE, 0xFF]).then_some([b[0], b[1], b[2]])
 }
 
+// The trailing appearance of a part has the words 1 and -1 before its tag.
+// A saved library material uses a pipe-delimited label with the name second.
+fn material_at(d: &[u8], at: usize) -> Option<String> {
+    let start = at.checked_sub(10)?;
+    if u32_at(d, start)? != 1 || u32_at(d, start + 4)? != u32::MAX {
+        return None;
+    }
+    let (_, next) = text_at(d, at + 12)?;
+    let (label, _) = text_at(d, next)?;
+    let name = label.split('|').nth(1).unwrap_or(&label).trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
 impl<'a> Walk<'a> {
     fn new(d: &'a [u8], first: u32) -> Walk<'a> {
         Walk {
@@ -321,6 +337,7 @@ impl<'a> Walk<'a> {
             appearances: HashMap::new(),
             part_objects: HashMap::new(),
             parts: Vec::new(),
+            materials: HashMap::new(),
             components: Vec::new(),
             body_color_follows: false,
             next_face: usize::MAX,
@@ -373,6 +390,9 @@ impl<'a> Walk<'a> {
             Class::Appearance => {
                 if let Some(color) = appearance_at(self.d, at) {
                     self.appearances.insert(number, color);
+                    if let (Some(part), Some(name)) = (self.parts.len().checked_sub(1), material_at(self.d, at)) {
+                        self.materials.insert(part, name);
+                    }
                     if std::mem::take(&mut self.body_color_follows) {
                         self.last_body().color = Color::Is(color);
                     }
@@ -659,7 +679,9 @@ pub fn parse(d: &[u8]) -> DisplayList {
     let parts: Vec<Part> = walk
         .parts
         .into_iter()
-        .map(|bodies| Part {
+        .enumerate()
+        .map(|(index, bodies)| Part {
+            material: walk.materials.remove(&index),
             bodies: bodies
                 .into_iter()
                 .map(|body| Body { color: color(body.color, false), faces: body.faces.into_iter().map(|(face, pointer)| Face { color: color(pointer, true), ..face }).collect() })

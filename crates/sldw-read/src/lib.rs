@@ -38,11 +38,11 @@ pub fn read_assembly(data: &[u8], fetch: &mut dyn FnMut(&str) -> Option<Vec<u8>>
     scene.info.unresolved_colors = list.unresolved_colors;
     let placed: Vec<_> = list.components.iter().filter(|c| !c.assembly).collect();
     if placed.is_empty() {
-        let bodies = list.parts.iter().flat_map(|p| &p.bodies);
-        for (number, body) in bodies.enumerate() {
+        let bodies = list.parts.iter().flat_map(|p| p.bodies.iter().map(|b| (b, &p.material)));
+        for (number, (body, material)) in bodies.enumerate() {
             scene.info.bodies += 1;
             scene.info.faces += body.faces.len();
-            for shape in shapes(std::slice::from_ref(body)) {
+            for shape in shapes(std::slice::from_ref(body), material.as_deref()) {
                 scene.meshes.push(Mesh { name: format!("Body {}", number + 1), instance: number as u32, ..shape.mesh() });
             }
         }
@@ -51,7 +51,7 @@ pub fn read_assembly(data: &[u8], fetch: &mut dyn FnMut(&str) -> Option<Vec<u8>>
         scene.info.components = placed.len();
         scene.info.bodies = list.parts.iter().map(|p| p.bodies.len()).sum();
         scene.info.faces = list.parts.iter().flat_map(|p| &p.bodies).map(|b| b.faces.len()).sum();
-        let own: Vec<Vec<Shape>> = list.parts.iter().map(|p| shapes(&p.bodies)).collect();
+        let own: Vec<Vec<Shape>> = list.parts.iter().map(|p| shapes(&p.bodies, p.material.as_deref())).collect();
         // the parts asked from the caller, by file name: each asked once
         let mut fetched: HashMap<String, Option<Vec<Shape>>> = HashMap::new();
         for (number, component) in placed.iter().enumerate() {
@@ -61,8 +61,8 @@ pub fn read_assembly(data: &[u8], fetch: &mut dyn FnMut(&str) -> Option<Vec<u8>>
                     .entry(component.file_name().to_lowercase())
                     .or_insert_with(|| {
                         let list = display_list(&fetch(component.file_name())?).ok()?;
-                        let bodies: Vec<Body> = list.parts.into_iter().flat_map(|p| p.bodies).collect();
-                        Some(shapes(&bodies)).filter(|s| !s.is_empty())
+                        let shapes: Vec<_> = list.parts.iter().flat_map(|p| shapes(&p.bodies, p.material.as_deref())).collect();
+                        Some(shapes).filter(|s| !s.is_empty())
                     })
                     .as_ref(),
             };
@@ -102,6 +102,7 @@ pub fn display_list(data: &[u8]) -> Result<DisplayList, Error> {
 /// The triangles of one colour of some bodies.
 #[derive(Default)]
 struct Shape {
+    material: Option<String>,
     color: Option<[u8; 3]>,
     positions: Vec<f32>,
     normals: Vec<f32>,
@@ -112,7 +113,15 @@ struct Shape {
 impl Shape {
     fn mesh(&self) -> Mesh {
         let color = self.color.map_or(model::DEFAULT_COLOR, |c| c.map(|v| f32::from(v) / 255.0));
-        Mesh { positions: self.positions.clone(), normals: self.normals.clone(), indices: self.indices.clone(), face_starts: self.face_starts.clone(), color, ..Mesh::default() }
+        Mesh {
+            material: self.material.clone(),
+            positions: self.positions.clone(),
+            normals: self.normals.clone(),
+            indices: self.indices.clone(),
+            face_starts: self.face_starts.clone(),
+            color,
+            ..Mesh::default()
+        }
     }
 }
 
@@ -130,7 +139,7 @@ fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
 
 /// The faces of these bodies as triangle lists, one per colour, in the order the colours are
 /// first met. A face without a colour takes that of its body.
-fn shapes(bodies: &[Body]) -> Vec<Shape> {
+fn shapes(bodies: &[Body], material: Option<&str>) -> Vec<Shape> {
     let mut out: Vec<Shape> = Vec::new();
     for body in bodies {
         for face in &body.faces {
@@ -138,7 +147,7 @@ fn shapes(bodies: &[Body]) -> Vec<Shape> {
             let shape = match out.iter().position(|s| s.color == color) {
                 Some(k) => &mut out[k],
                 None => {
-                    out.push(Shape { color, ..Shape::default() });
+                    out.push(Shape { color, material: material.map(str::to_owned), ..Shape::default() });
                     out.last_mut().expect("just added")
                 }
             };
