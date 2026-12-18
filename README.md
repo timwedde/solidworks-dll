@@ -24,7 +24,8 @@ contain no display list.
 - The display list (`Contents/DisplayLists`): the triangle strips, with normals, of every face
   of every body, as SolidWorks tessellated them for the configuration and display state that
   were active when the file was saved.
-- The colour of each face: its own appearance, or that of its body.
+- The colour of each face: its own appearance, or that of its body. The saved appearance
+  material label, where present, may be a generic default.
 - In an assembly: every placed part with its place (rotation, translation, scale), the path of
   the component through the sub-assemblies, its configuration, and the name and file of its
   part. A part placed many times is tessellated once.
@@ -36,8 +37,7 @@ contain no display list.
 - The exact geometry (the Parasolid bodies in `Contents/Config-*-Partition`), so no curved
   surfaces finer than SolidWorks tessellated them, no edges, no measurements on exact faces.
 - Other configurations and display states than the one the file was saved in.
-- Textures and the other properties of an appearance (shininess, transparency): only its
-  colour.
+- Textures, shininess and transparency.
 - Hidden and suppressed references are skipped when the component tree identifies them.
   Without readable visibility metadata the reader uses the display list alone.
 - A part an assembly holds no tessellation of is drawn from its own file as that file was

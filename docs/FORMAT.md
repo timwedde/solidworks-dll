@@ -66,7 +66,11 @@ u32 0, u32 (0 or C0C0C0)
 text, text (material name), doubles, flags, more text (texture and material files) ...
 ```
 
-Only the colour is read.
+The trailing appearance of a part can carry a material label. The words 1 and -1
+precede its two-byte appearance tag. The second text is either a plain label or a
+pipe-delimited library reference whose second field is the display name. This may be a
+generic default and does not establish a physical material. The numeric appearance
+parameters have not been identified reliably.
 
 ### Part file
 

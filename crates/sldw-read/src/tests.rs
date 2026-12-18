@@ -241,6 +241,8 @@ fn a_part_gives_a_mesh_per_colour_of_its_body() {
     let (blue, black) = (&scene.meshes[0], &scene.meshes[1]);
     assert_eq!((blue.name.as_str(), blue.color, blue.triangle_count()), ("Body 1", color(BLUE), 4));
     assert_eq!((black.color, black.triangle_count(), black.positions.len()), (color(BLACK), 2, 18));
+    assert_eq!(blue.material.as_deref(), Some("Steel"));
+    assert_eq!(blue.material, black.material);
     assert_eq!(blue.transform, crate::model::IDENTITY);
     assert_eq!(blue.normals.len(), blue.positions.len());
     assert_eq!(scene.triangle_count(), 6);
